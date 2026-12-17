@@ -110,4 +110,3 @@ class WikipediaClient:
             }
             for item in results
         ]
-    
