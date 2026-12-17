@@ -2,7 +2,7 @@
 
 A lightweight Python command-line application that retrieves Wikipedia article summaries, searches for related topics, and exports article information into JSON files.
 
-## 📸 Screenshots
+## 📸 Screenshot
 
 ### Wikipedia Article Summarizer
 ![Wikipedia Article Summarizer](screenshot/Wikipedia-Article-Summarizer-CLI.png)
