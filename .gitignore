@@ -1,5 +1,6 @@
 # Python
-__pycache__/
+**/__pycache__/
+**/__init__.py
 *.py[cod]
 *.pyo
 
@@ -22,5 +23,5 @@ Thumbs.db
 htmlcov/
 
 # Generated exports
-exports/*.json
-!exports/.gitkeep
+**/*.json
+**/.gitkeep
