@@ -44,7 +44,7 @@ Wikipedia-Article-Summarizer/
 Clone the repository:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/Wikipedia-Article-Summarizer.git
+git clone https://github.com/armen-devops/Wikipedia_Summarizer
 ```
 
 Navigate into the project:
