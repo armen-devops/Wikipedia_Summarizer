@@ -1,6 +1,6 @@
 # 🌍 Wikipedia Article Summarizer
 
-A lightweight Python command-line application that retrieves Wikipedia article summaries, searches for related topics, and exports article information into JSON files.
+A Python command-line application that shows Wikipedia article summaries in a colorful terminal interface, with search results and an optional thumbnail image next to the text.
 
 ## 📸 Screenshot
 
@@ -9,16 +9,15 @@ A lightweight Python command-line application that retrieves Wikipedia article s
 
 ## ✨ Features
 
-- 🔎 Search Wikipedia articles
-- 📖 Retrieve article summaries and descriptions
-- 🌍 Support multiple Wikipedia languages
-- 🎨 Colored terminal interface
-- 📄 Export article information to JSON
-- ⚠️ Error handling for missing articles and network issues
-- 💻 Interactive terminal mode
-- ⚙️ Customizable command-line arguments
-- 🧪 Unit tests
-- 📦 No external dependencies
+- 📖 Article view with title, description, short summary and a clickable "Read more" link
+- 🔎 Numbered search results with a one-line snippet for each
+- 🖼️ Optional thumbnail box (for example the Python logo) shown next to the article
+- 🌍 Switch Wikipedia language at any time with `lang <code>`
+- 🎨 Colored terminal interface built with [rich](https://github.com/Textualize/rich)
+- 💻 Interactive prompt (`en>`) with a separator line between commands
+- 🔢 Open a search result by typing its number
+- 💡 "Closest matches" fallback when an article title does not exist
+- ⚠️ Friendly error messages for missing articles and network problems
 
 ## 📁 Project Structure
 
@@ -26,13 +25,11 @@ A lightweight Python command-line application that retrieves Wikipedia article s
 Wikipedia-Article-Summarizer/
 ├── wikipedia_summarizer/
 │   ├── __init__.py
-│   ├── api.py
-│   ├── display.py
-│   └── main.py
-├── tests/
-│   ├── __init__.py
-│   └── test_api.py
-├── exports/
+│   ├── api.py        # Wikipedia REST + search requests
+│   ├── display.py    # rich-based terminal rendering
+│   └── main.py       # command loop
+├── screenshot/
+│   └── Wikipedia-Article-Summarizer-CLI.png
 ├── .gitignore
 ├── README.md
 ├── requirements.txt
@@ -45,95 +42,83 @@ Clone the repository:
 
 ```bash
 git clone https://github.com/armen-devops/Wikipedia_Summarizer
+cd Wikipedia_Summarizer
 ```
 
-Navigate into the project:
+Create a virtual environment and install the dependencies:
 
 ```bash
-cd Wikipedia-Article-Summarizer
-```
-
-Run the application:
-
-```bash
-python3 run.py
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
 ```
 
 Python 3.9 or newer is recommended.
 
+### Dependencies
+
+| Package | Needed for |
+|---|---|
+| `requests` | Talking to the Wikipedia APIs |
+| `rich` | Colors, rules, tables and layout |
+| `rich-pixels` + `pillow` | *Optional.* Thumbnail box next to the article |
+
+Without the two optional packages everything works the same, the article is just shown at full width. The thumbnail is also skipped on terminals narrower than 80 columns.
+
 ## 💡 Usage
 
-### Retrieve an article
-
-```bash
-python3 run.py Python
-```
-
-### Search Wikipedia
-
-```bash
-python3 run.py "machine learning" --search
-```
-
-### Export an article to JSON
-
-```bash
-python3 run.py Python --export exports/python.json
-```
-
-### Change Wikipedia language
-
-```bash
-python3 run.py Python --language en
-```
-
-For example, use `hy` for Armenian Wikipedia:
-
-```bash
-python3 run.py Python --language hy
-```
-
-### Disable terminal colors
-
-```bash
-python3 run.py Python --no-color
-```
-
-### Interactive mode
+Start the interactive prompt:
 
 ```bash
 python3 run.py
 ```
 
-Enter article titles or use:
-
-- `search TOPIC` — Search Wikipedia
-- `help` — Display help
-- `exit` — Quit the application
-
-## 🧪 Testing
-
-Run the unit tests:
+Or open an article straight away:
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 run.py Python
+python3 run.py "machine learning"
+```
+
+### Commands
+
+At the `en>` prompt:
+
+| Command | What it does |
+|---|---|
+| `<title>` | Show the summary of an article, plus related search results |
+| `search <text>` | Search Wikipedia and list the top 3 results |
+| `<number>` | Open a result from the last list, for example `1` |
+| `lang <code>` | Switch language, for example `lang hy` for Armenian Wikipedia |
+| `help` | Show the command list |
+| `quit` | Exit (`exit` and `q` also work) |
+
+The prompt shows the current language code, so after `lang de` it becomes `de>`.
+
+### Example session
+
+```text
+en> Python
+en> search programming language
+en> 2
+en> lang hy
+hy> Python
 ```
 
 ## 🔌 API
 
-This project uses the official Wikipedia APIs:
+This project uses the public Wikipedia APIs:
 
-- [Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/)
-- [MediaWiki Action API](https://www.mediawiki.org/wiki/API:Search)
+- [Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/) for article summaries and thumbnails
+- [MediaWiki Action API](https://www.mediawiki.org/wiki/API:Search) for search results
 
 ## 🛠️ Technologies
 
 - Python
-- urllib
-- JSON
-- argparse
-- unittest
-- Wikipedia REST API
+- requests
+- rich
+- Pillow and rich-pixels (optional, thumbnails)
+- Wikipedia REST API and MediaWiki Action API
 
 ## 📜 License
 
