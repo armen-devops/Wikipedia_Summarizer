@@ -1,190 +1,132 @@
-import argparse
-import json
-from pathlib import Path
+"""main.py - Wikipedia Article Summarizer.
 
-from .api import (
-    WikipediaClient,
-    WikipediaError,
-    ArticleNotFoundError,
-)
-from .display import (
-    print_header,
-    display_summary,
-    display_search_results,
-    display_error,
-    enable_colors,
-)
+Usage:
+    python3 main.py              # start at the prompt
+    python3 main.py Python       # open an article straight away
 
+Commands at the prompt:
+    <title>          show an article summary
+    search <text>    search Wikipedia
+    <number>         open a result from the last list
+    lang <code>      switch language (en, hy, de, ...)
+    help / quit
+"""
 
-def export_json(data, filename):
-    export_path = Path(filename)
+from __future__ import annotations
 
-    export_path.parent.mkdir(
-        parents=True, exist_ok=True
-    )
+import re
+import sys
 
-    with export_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            data,
-            file,
-            indent=4,
-            ensure_ascii=False,
-        )
+from wikipedia_summarizer import api, display
 
-    print(f"\nExported successfully: {export_path}")
+LANG_RE = re.compile(r"^[a-z]{2,3}(-[a-z]+)?$")
+QUIT_WORDS = {"q", "quit", "exit"}
 
 
-def process_topic(client, topic, export=None):
+class State:
+    """What the prompt loop needs to remember between commands."""
+
+    def __init__(self) -> None:
+        self.lang = "en"
+        self.results: list[dict] = []
+
+
+def open_article(title: str, state: State) -> None:
     try:
-        data = client.get_summary(topic)
+        article = api.get_summary(title, state.lang)
+    except api.NotFound:
+        # No exact article: fall back to a search so the user can pick one.
+        display.display_info(f'No article called "{title}". Closest matches:')
+        run_search(title, state)
+        return
+    except api.WikiError as exc:
+        display.display_error(str(exc))
+        return
 
-        display_summary(topic, data)
+    try:
+        results = api.search(title, state.lang)
+    except api.WikiError:
+        results = []
 
-        if export:
-            export_json(data, export)
-
-    except ArticleNotFoundError:
-        display_error(f"Article '{topic}' was not found.")
-
-        try:
-            results = client.search_articles(topic)
-            display_search_results(results)
-
-        except WikipediaError as error:
-            display_error(str(error))
-
-    except (WikipediaError, ValueError) as error:
-        display_error(str(error))
+    state.results = results
+    display.display_article(article, results)
 
 
-def interactive_mode(client):
-    print_header()
+def run_search(query: str, state: State) -> None:
+    try:
+        results = api.search(query, state.lang)
+    except api.WikiError as exc:
+        display.display_error(str(exc))
+        return
+    state.results = results
+    display.display_results(results)
 
-    print("Search Wikipedia articles.")
-    print("Commands: exit, quit, search, help\n")
+
+def handle(line: str, state: State) -> bool:
+    """Run one command. Returns False when the user wants to quit."""
+    command, _, argument = line.partition(" ")
+    command = command.lower()
+    argument = argument.strip()
+
+    if line.lower() in QUIT_WORDS:
+        return False
+
+    if command == "help":
+        display.display_help()
+
+    elif command == "search":
+        if argument:
+            run_search(argument, state)
+        else:
+            display.display_error("Usage: search <text>")
+
+    elif command == "lang":
+        code = argument.lower()
+        if LANG_RE.match(code):
+            state.lang = code
+            state.results = []
+            display.display_info(f"Language set to '{code}'.")
+        else:
+            display.display_error("Usage: lang <code>   e.g. lang en")
+
+    elif command in {"open", "show"} and argument:
+        open_article(argument, state)
+
+    elif line.isdigit():
+        index = int(line) - 1
+        if 0 <= index < len(state.results):
+            open_article(state.results[index]["title"], state)
+        else:
+            display.display_error("No result with that number. Run a search first.")
+
+    else:
+        open_article(line, state)
+
+    return True
+
+
+def main() -> None:
+    display.display_welcome()
+    state = State()
+
+    if len(sys.argv) > 1:
+        open_article(" ".join(sys.argv[1:]), state)
+    else:
+        display.display_info("Type an article title, or 'help' for commands.")
 
     while True:
+        display.display_separator()
         try:
-            topic = input(
-                f"{client.language}> "
-            ).strip()
-
-            if not topic:
-                continue
-
-            command = topic.lower()
-
-            if command in ("exit", "quit", "q"):
-                print("\nGoodbye!")
-                break
-
-            if command == "help":
-                print(
-                    "\nEnter an article title to retrieve "
-                    "its summary."
-                )
-                print("Use 'search TOPIC' to find articles.")
-                print("Use 'exit' to quit.\n")
-                continue
-
-            if command.startswith("search "):
-                query = topic[7:].strip()
-
-                results = client.search_articles(query)
-                display_search_results(results)
-                continue
-
-            process_topic(client, topic)
-
-        except KeyboardInterrupt:
-            print("\n\nGoodbye!")
+            line = display.read_command(state.lang).strip()
+        except (EOFError, KeyboardInterrupt):
+            display.display_info("")
+            break
+        if not line:
+            continue
+        if not handle(line, state):
             break
 
-        except EOFError:
-            print("\nGoodbye!")
-            break
-
-        except WikipediaError as error:
-            display_error(str(error))
-
-
-def main():
-    parser = argparse.ArgumentParser(
-        description=(
-            "A professional command-line "
-            "Wikipedia Article Summarizer."
-        )
-    )
-
-    parser.add_argument(
-        "topic",
-        nargs="?",
-        help="Article title to summarize.",
-    )
-
-    parser.add_argument(
-        "-l", "--language",
-        default="en",
-        help="Wikipedia language code (default: en).",
-    )
-
-    parser.add_argument(
-        "-e", "--export",
-        help="Export the article summary to a JSON file.",
-    )
-
-    parser.add_argument(
-        "-t", "--timeout",
-        type=int,
-        default=10,
-        help="Network timeout in seconds (default: 10).",
-    )
-
-    parser.add_argument(
-        "--search",
-        action="store_true",
-        help="Search Wikipedia instead of direct lookup.",
-    )
-
-    parser.add_argument(
-        "--no-color",
-        action="store_true",
-        help="Disable terminal colors.",
-    )
-
-    args = parser.parse_args()
-
-    if args.timeout <= 0:
-        parser.error("Timeout must be greater than zero.")
-
-    if not args.language.isalpha() or len(args.language) > 12:
-        parser.error("Invalid language code.")
-
-    enable_colors(not args.no_color)
-
-    client = WikipediaClient(
-        language=args.language,
-        timeout=args.timeout,
-    )
-
-    if not args.topic:
-        interactive_mode(client)
-        return
-
-    if args.search:
-        try:
-            results = client.search_articles(args.topic)
-            display_search_results(results)
-
-        except WikipediaError as error:
-            display_error(str(error))
-        return
-
-    process_topic(
-        client,
-        args.topic,
-        export=args.export,
-    )
+    display.display_goodbye()
 
 
 if __name__ == "__main__":

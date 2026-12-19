@@ -1,112 +1,73 @@
-import json
-import urllib.error
-import urllib.parse
-import urllib.request
+"""api.py - thin wrapper around the public Wikipedia endpoints."""
+
+from __future__ import annotations
+
+import html
+import re
+from urllib.parse import quote
+
+import requests
+
+HEADERS = {"User-Agent": "WikipediaArticleSummarizer/1.0 (educational CLI)"}
+TIMEOUT = 10
+SNIPPET_LENGTH = 70
 
 
-class WikipediaError(Exception):
-    """Base exception for Wikipedia API errors."""
+class WikiError(Exception):
+    """Anything that went wrong talking to Wikipedia."""
 
 
-class ArticleNotFoundError(WikipediaError):
-    """Raised when an article cannot be found."""
+class NotFound(WikiError):
+    """The requested article does not exist."""
 
 
-class WikipediaClient:
-    def __init__(self, language="en", timeout=10):
-        self.language = language
-        self.timeout = timeout
-        self.base_url = f"https://{language}.wikipedia.org"
-        self.user_agent = (
-            "WikipediaArticleSummarizer/3.0 "
-            "(Educational Python Project)"
+def get_summary(title: str, lang: str = "en") -> dict:
+    """Return title, description, extract, url and thumbnail for an article."""
+    slug = quote(title.strip().replace(" ", "_"), safe="")
+    url = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{slug}"
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise WikiError(f"Network problem: {exc}") from exc
+
+    if resp.status_code == 404:
+        raise NotFound(title)
+    if not resp.ok:
+        raise WikiError(f"Wikipedia returned HTTP {resp.status_code}")
+
+    data = resp.json()
+    return {
+        "title": data.get("title", title),
+        "description": data.get("description", ""),
+        "extract": data.get("extract", ""),
+        "url": data.get("content_urls", {}).get("desktop", {}).get("page", ""),
+        "thumbnail": data.get("thumbnail", {}).get("source"),
+    }
+
+
+def search(query: str, lang: str = "en", limit: int = 3) -> list[dict]:
+    """Return up to `limit` results as {title, snippet} dicts."""
+    params = {
+        "action": "query",
+        "list": "search",
+        "srsearch": query,
+        "srlimit": limit,
+        "format": "json",
+    }
+    try:
+        resp = requests.get(
+            f"https://{lang}.wikipedia.org/w/api.php",
+            params=params,
+            headers=HEADERS,
+            timeout=TIMEOUT,
         )
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        raise WikiError(f"Network problem: {exc}") from exc
 
-    def _request(self, url):
-        request = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": self.user_agent,
-                "Accept": "application/json",
-            },
-        )
-
-        try:
-            with urllib.request.urlopen(
-                request, timeout=self.timeout
-            ) as response:
-                return json.loads(
-                    response.read().decode("utf-8")
-                )
-
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                raise ArticleNotFoundError(
-                    "The requested article was not found."
-                ) from error
-
-            raise WikipediaError(
-                f"Wikipedia returned HTTP {error.code}."
-            ) from error
-
-        except urllib.error.URLError as error:
-            raise WikipediaError(
-                f"Network error: {error.reason}"
-            ) from error
-
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
-            raise WikipediaError(
-                "Wikipedia returned an invalid response."
-            ) from error
-
-    def get_summary(self, topic):
-        topic = topic.strip()
-
-        if not topic:
-            raise ValueError("Topic cannot be empty.")
-
-        encoded_topic = urllib.parse.quote(
-            topic.replace(" ", "_"), safe=""
-        )
-
-        url = (
-            f"{self.base_url}/api/rest_v1/page/summary/"
-            f"{encoded_topic}"
-        )
-
-        data = self._request(url)
-
-        if not isinstance(data, dict):
-            raise WikipediaError("Unexpected API response.")
-
-        if data.get("type") == "https://mediawiki.org/wiki/HyperSwitch/errors/not_found":
-            raise ArticleNotFoundError(
-                f"No article found for '{topic}'."
-            )
-
-        return data
-
-    def search_articles(self, query, limit=5):
-        if not query.strip():
-            raise ValueError("Search query cannot be empty.")
-
-        params = urllib.parse.urlencode({
-            "action": "query",
-            "list": "search",
-            "srsearch": query,
-            "srlimit": limit,
-            "format": "json",
-        })
-
-        url = f"{self.base_url}/w/api.php?{params}"
-        data = self._request(url)
-
-        results = data.get("query", {}).get("search", [])
-
-        return [
-            {
-                "title": item.get("title", ""),
-                "snippet": item.get("snippet", ""),
-            }
-            for item in results
-        ]
+    results = []
+    for item in resp.json().get("query", {}).get("search", []):
+        snippet = html.unescape(re.sub(r"<[^>]+>", "", item.get("snippet", "")))
+        snippet = snippet.strip()[:SNIPPET_LENGTH].rstrip(" ,;:") + "..."
+        results.append({"title": item["title"], "snippet": snippet})
+    return results
